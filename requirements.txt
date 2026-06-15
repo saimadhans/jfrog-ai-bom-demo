@@ -1,6 +1,9 @@
 # ML demo dependencies
 # Several packages are pinned to older versions with known CVEs —
-# these are what JFrog Curation blocks and Xray surfaces in the AI BOM.
+# these are what JFrog Curation blocks and flags.
+
+# FrogML SDK — log_model() call creates the AI BOM in JFrog ML registry
+frogml-cli
 
 # HuggingFace
 transformers==4.26.0

@@ -1,14 +1,16 @@
 name: "JFrog AI BOM Demo"
 
-# Companion CI for sentiment_demo.ipynb.
-# Demonstrates JFrog's AI BOM capability for ML projects:
+# Demonstrates JFrog's AI BOM capability — what works TODAY:
 #
 #   1. Curation audit  — flags vulnerable AI/ML packages before install
 #   2. pip via curated remote — blocked packages never land in the build
-#   3. Execute notebook — proves the ML code actually runs
-#   4. jf audit (CycloneDX) — generates the AI BOM from the resolved dep graph
-#   5. jf sbom-enrich — enriches the BOM with Xray contextual analysis
-#   6. Upload AI BOM as a build artifact
+#   3. Execute notebook — ML code runs end-to-end in CI
+#      └─ frogml.huggingface.log_model() inside the notebook creates the AI BOM
+#   4. Upload executed notebook as artifact
+#
+# Q3 roadmap (not yet available):
+#   - jf audit --format=cyclonedx  (standards-based ML-BOM export)
+#   - jf sbom-enrich                (Xray contextual analysis layer)
 
 on:
   push:
@@ -40,8 +42,8 @@ jobs:
         run: jf rt ping
 
       # ── Step 1: Curation Audit ─────────────────────────────────────────
-      # Shows which AI/ML packages are blocked and why — before any install.
-      - name: "[AI BOM] Curation audit — report blocked packages"
+      # Shows which AI/ML packages are blocked by policy — before any install.
+      - name: "[Curation] Audit — report blocked packages"
         run: jf curation-audit --requirement-file=requirements.txt --format=table
         continue-on-error: true
 
@@ -51,46 +53,38 @@ jobs:
       - name: Configure pip → curated PyPI remote
         run: jf pip-config --repo-resolve=sai-sai-pypi-remote
 
-      - name: "[AI BOM] pip install through Curation gate"
+      - name: "[Curation] pip install through Curation gate"
         run: jf pip install -r requirements.txt
         continue-on-error: true
 
-      # ── Step 3: Execute notebook ───────────────────────────────────────
-      - name: Run notebook (nbconvert)
+      # ── Step 3: Install FrogML SDK ─────────────────────────────────────
+      # frogml-cli bundles the SDK. The notebook calls
+      # frogml.huggingface.log_model() which creates the AI BOM entry.
+      - name: Install FrogML SDK
+        run: pip install frogml-cli
+        continue-on-error: true
+
+      # ── Step 4: Execute notebook ───────────────────────────────────────
+      # frogml.huggingface.log_model() inside the notebook logs to JFrog ML.
+      # Requires JF_URL + JF_ACCESS_TOKEN to be set (passed via env below).
+      - name: "[AI BOM] Execute notebook — log model to JFrog ML"
+        env:
+          JF_URL: ${{ vars.JF_URL }}
+          JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
         run: |
           jupyter nbconvert --to notebook --execute \
-            --ExecutePreprocessor.timeout=120 \
+            --ExecutePreprocessor.timeout=180 \
             --output sentiment_demo_executed.ipynb \
             sentiment_demo.ipynb
         continue-on-error: true
 
-      # ── Step 4: Generate AI BOM ────────────────────────────────────────
-      # jf audit resolves the full dep graph and asks Xray for a CycloneDX BOM.
-      - name: "[AI BOM] Generate AI BOM via Xray (CycloneDX)"
-        run: |
-          jf audit \
-            --requirement-file=requirements.txt \
-            --format=cyclonedx \
-            --output-dir=. \
-          | tee ai-bom.cdx.json
-
-      # ── Step 5: Enrich BOM ────────────────────────────────────────────
-      - name: "[AI BOM] Enrich with Xray contextual analysis"
-        run: |
-          jf sbom-enrich \
-            --sbom ai-bom.cdx.json \
-            --output ai-bom-enriched.cdx.json
-        continue-on-error: true
-
-      # ── Step 6: Upload artifacts ───────────────────────────────────────
-      - name: Upload AI BOM + executed notebook
+      # ── Step 5: Upload artifacts ───────────────────────────────────────
+      - name: Upload executed notebook + chart
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ai-bom-artifacts
           path: |
-            ai-bom.cdx.json
-            ai-bom-enriched.cdx.json
             sentiment_demo_executed.ipynb
             sentiment_results.png
           retention-days: 30
