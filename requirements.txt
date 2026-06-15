@@ -1,36 +1,29 @@
-# Core ML / LLM stack
-# Intentionally pinned to older versions to demonstrate JFrog Curation
-# blocking vulnerable AI/ML packages and Xray generating an AI BOM.
+# ML demo dependencies
+# Several packages are pinned to older versions with known CVEs —
+# these are what JFrog Curation blocks and Xray surfaces in the AI BOM.
 
-# LLM orchestration — old version has prompt-injection / RCE issues
-langchain==0.0.150
-
-# HuggingFace ecosystem
+# HuggingFace
 transformers==4.26.0
 huggingface-hub==0.12.0
 tokenizers==0.13.2
-datasets==2.9.0
 
-# Deep learning framework
+# PyTorch (CPU-only for the demo)
 torch==1.13.1
-torchvision==0.14.1
 
-# Scientific computing
-numpy==1.23.5
-scipy==1.9.3
-scikit-learn==1.1.3
+# Data / visualization
 pandas==1.5.2
+numpy==1.23.5
+matplotlib==3.6.3
 
-# Image processing — Pillow 9.x has several CVEs (CVE-2022-22815, CVE-2022-22817)
+# Image processing — Pillow 9.0.0 has CVE-2022-22815, CVE-2022-22817
 Pillow==9.0.0
 
-# HTTP / async — aiohttp 3.8.x has CVEs (CVE-2023-37276, CVE-2023-49081)
+# Notebook
+jupyter==1.0.0
+ipykernel==6.21.2
+
+# HTTP — aiohttp 3.8.1 has CVE-2023-37276
 aiohttp==3.8.1
-requests==2.28.1
 
-# OpenAI SDK (older, pre-1.0 API)
-openai==0.27.0
-
-# Utilities
-tqdm==4.64.1
+# YAML parsing — PyYAML 5.4.1 has CVE-2020-14343
 pyyaml==5.4.1
