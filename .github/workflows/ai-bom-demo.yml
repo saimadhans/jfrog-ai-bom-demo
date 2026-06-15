@@ -1,16 +1,11 @@
-name: "JFrog AI BOM Demo"
+name: "JFrog Curation Gate — AI/ML Packages"
 
-# Demonstrates JFrog's AI BOM capability — what works TODAY:
+# This workflow demonstrates JFrog Curation blocking vulnerable AI/ML packages
+# BEFORE they reach the build — a supply chain security gate for ML projects.
 #
-#   1. Curation audit  — flags vulnerable AI/ML packages before install
-#   2. pip via curated remote — blocked packages never land in the build
-#   3. Execute notebook — ML code runs end-to-end in CI
-#      └─ frogml.huggingface.log_model() inside the notebook creates the AI BOM
-#   4. Upload executed notebook as artifact
-#
-# Q3 roadmap (not yet available):
-#   - jf audit --format=cyclonedx  (standards-based ML-BOM export)
-#   - jf sbom-enrich                (Xray contextual analysis layer)
+# Model training and AI BOM generation happen in the data scientist's workflow
+# (sentiment_demo.ipynb), NOT in CI. This workflow is purely about the
+# security gate on ML dependencies.
 
 on:
   push:
@@ -20,7 +15,7 @@ permissions:
   contents: read
 
 jobs:
-  ai-bom:
+  curation-gate:
     runs-on: ubuntu-latest
 
     steps:
@@ -41,50 +36,19 @@ jobs:
       - name: Ping Artifactory
         run: jf rt ping
 
-      # ── Step 1: Curation Audit ─────────────────────────────────────────
-      # Shows which AI/ML packages are blocked by policy — before any install.
-      - name: "[Curation] Audit — report blocked packages"
+      # ── Step 1: Curation Audit ────────────────────────────────────────
+      # Pre-flight check: shows which AI/ML packages are blocked and why,
+      # before any install attempt. Great for PR gates.
+      - name: "[Curation] Audit — show blocked packages"
         run: jf curation-audit --requirement-file=requirements.txt --format=table
         continue-on-error: true
 
-      # ── Step 2: Install via curated PyPI remote ────────────────────────
-      # Packages flow through the JFrog-curated PyPI proxy.
-      # Anything blocked by policy gets a 403 and never reaches the build.
+      # ── Step 2: Install via curated PyPI remote ───────────────────────
+      # All packages resolve through the JFrog-curated PyPI proxy.
+      # Blocked packages return HTTP 403 — they never land in the build.
       - name: Configure pip → curated PyPI remote
         run: jf pip-config --repo-resolve=sai-sai-pypi-remote
 
-      - name: "[Curation] pip install through Curation gate"
+      - name: "[Curation] pip install — blocked packages fail with 403"
         run: jf pip install -r requirements.txt
         continue-on-error: true
-
-      # ── Step 3: Install FrogML SDK ─────────────────────────────────────
-      # frogml-cli bundles the SDK. The notebook calls
-      # frogml.huggingface.log_model() which creates the AI BOM entry.
-      - name: Install FrogML SDK
-        run: pip install frogml-cli
-        continue-on-error: true
-
-      # ── Step 4: Execute notebook ───────────────────────────────────────
-      # frogml.huggingface.log_model() inside the notebook logs to JFrog ML.
-      # Requires JF_URL + JF_ACCESS_TOKEN to be set (passed via env below).
-      - name: "[AI BOM] Execute notebook — log model to JFrog ML"
-        env:
-          JF_URL: ${{ vars.JF_URL }}
-          JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
-        run: |
-          jupyter nbconvert --to notebook --execute \
-            --ExecutePreprocessor.timeout=180 \
-            --output sentiment_demo_executed.ipynb \
-            sentiment_demo.ipynb
-        continue-on-error: true
-
-      # ── Step 5: Upload artifacts ───────────────────────────────────────
-      - name: Upload executed notebook + chart
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ai-bom-artifacts
-          path: |
-            sentiment_demo_executed.ipynb
-            sentiment_results.png
-          retention-days: 30
